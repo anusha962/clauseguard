@@ -1,0 +1,4 @@
+3.1 Vendor payment terms must not exceed 45 days from receipt of invoice.
+3.2 Every vendor contract must include a limitation of liability clause.
+3.3 Termination notice must be at least 30 days and consistent throughout the contract.
+3.4 Every contract must include a confidentiality clause.

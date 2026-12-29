@@ -1,0 +1,76 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ClauseGuard</title>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Oswald:wght@600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;min-height:100vh;background:#173b35;color:#fbf6e9;font:15px 'Courier Prime',monospace}
+header{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:center;padding:20px 40px}
+h1{margin:4px 0;font:600 36px Oswald,sans-serif}
+nav{display:flex;gap:10px;flex-wrap:wrap}
+nav button,nav label,.btn{font:inherit;padding:12px 16px;border:2px solid #fbf6e9;background:none;color:#fbf6e9;cursor:pointer;text-decoration:none}
+main{padding:0 40px 40px;max-width:1200px;margin:auto}
+.board{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:70px 80px;padding:30px 0;align-items:center}
+.two{grid-template-columns:1fr 110px 1fr}.pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.slip{position:relative;display:block;width:100%;box-sizing:border-box;text-align:left;border:0;padding:26px 16px 16px;background:#fbf6e9;color:#161616;box-shadow:0 10px 18px #0008;font:inherit;transform:rotate(-2deg);overflow-wrap:anywhere}
+.slip::before{content:"";position:absolute;top:7px;left:calc(50% - 7px);width:14px;height:14px;border-radius:7px;background:#c8102e}
+.slip strong{display:block;margin-bottom:6px}.tilt{transform:rotate(2deg)}.policy{background:#ffe27a}.missing{background:#ffd3d0}.done{opacity:.55}.big{font-size:24px}
+.vs{width:110px;height:110px;border-radius:55px;background:#c8102e;display:flex;align-items:center;justify-content:center;font:600 40px Oswald,sans-serif}
+.verdict{text-align:center}.verdict button{font:600 18px Oswald,sans-serif;padding:14px 24px;margin:8px;border:3px solid #fbf6e9;background:none;color:#fff;cursor:pointer}.verdict .red{background:#c8102e;border-color:#c8102e}
+input[name=q]{width:100%;box-sizing:border-box;padding:18px;font-size:18px}
+@media(max-width:800px){.board,.two,.pair{grid-template-columns:1fr}svg{display:none}}
+</style>
+<header><div><strong>ClauseGuard case room</strong><h1 id="title"></h1></div>
+<nav><button data-v="board">Evidence board</button><button data-v="faceoff">Face-off</button><button data-v="ask">Interrogate</button><button data-v="log">Audit trail</button><label>Drop a contract<input type="file" id="file" accept=".pdf,.txt" hidden></label></nav></header>
+<main><p id="msg" role="status"></p><div id="view"></div></main>
+<script>
+const $=id=>document.getElementById(id),view=$('view'),msg=$('msg')
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids);return e}
+const slip=(cls,head,...body)=>el('div','slip '+cls,el('strong','',head),...body)
+async function api(url,opts){const r=await fetch(url,opts),d=await r.json().catch(()=>({detail:'Server error. Check the terminal.'}));if(!r.ok){msg.textContent=d.detail;throw Error(d.detail)}return d}
+const post=(url,body)=>api(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+function show(title,...kids){$('title').textContent=title;view.replaceChildren(...kids)}
+function threads(board,pairs){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');board.prepend(svg)
+  const pin=e=>[e.offsetLeft+e.offsetWidth/2,e.offsetTop+12]
+  pairs.forEach(([a,b])=>{const [x,y]=pin(a),[u,v]=pin(b),p=document.createElementNS(ns,'path')
+    Object.entries({d:`M${x} ${y} Q${(x+u)/2} ${Math.max(y,v)+90} ${u} ${v}`,fill:'none',stroke:'#ff4d5e','stroke-width':3}).forEach(([k,val])=>p.setAttribute(k,val));svg.append(p)})
+}
+async function board(){
+  const list=await api('/api/contracts'),b=el('div','board'),pairs=[]
+  const total=list.reduce((n,c)=>n+c.findings.length,0)
+  show(list.length?`${total} clashes found across your contracts`:'The board is empty. Drop a contract.',b)
+  list.forEach(c=>{
+    c.findings.forEach((f,i)=>{
+      const a=el('button','slip '+(f.kind=='missing'?'missing':'')+(f.status=='pending'?'':' done'),el('strong','',c.name),f.quote||'Missing: '+f.title)
+      const ref=slip('policy tilt',f.title,f.other||'Required clause'),info=slip('',`${f.severity} risk`,`Contract score ${c.score}/100. ${f.status}. Click the clause to review.`)
+      a.onclick=()=>faceoff(c,i);b.append(a,ref,info);pairs.push([a,ref])})
+    const r=el('a','btn','Download report: '+c.name);r.href=`/api/contracts/${c.id}/report`
+    const d=el('details','',el('summary','','Obligations, dates and amounts'),...c.obligations.map(o=>el('p','',`${o.party}: ${o.action} (${o.due})`)),el('p','',c.entities.map(x=>x[1]).join(', ')))
+    b.append(r,d)})
+  threads(b,pairs)
+}
+async function faceoff(c,i){
+  if(c===undefined||c.target){const list=await api('/api/contracts')
+    for(const x of list){const n=x.findings.findIndex(f=>f.status=='pending');if(n>=0)return faceoff(x,n)}
+    return show('Nothing is waiting for your verdict.')}
+  const f=c.findings[i]
+  const b=el('div','board two',slip('','The contract says',el('p','big',f.quote||'Nothing. The clause is missing.'),c.name),el('div','vs','VS'),slip('policy tilt',f.kind=='policy'||f.kind=='missing'?'Your policy says':'It clashes with',el('p','big',f.other||f.title)))
+  const verdict=el('div','verdict',el('p','',f.explanation),el('p','',`${f.severity} risk, contract score ${c.score}/100. ${f.verified?'Quote check passed.':'Warning: quote not found in the contract.'}`),el('p','','The final call is yours.'))
+  for(const [label,status,cls] of [['Confirm breach','confirmed','red'],['Dismiss','dismissed','']]){
+    const k=el('button',cls,label);k.onclick=async()=>{await post(`/api/contracts/${c.id}/findings/${i}`,{status});board()};verdict.append(k)}
+  show('Face-off: '+f.title,b,verdict)
+}
+function ask(){
+  const q=el('input'),out=el('div');q.name='q';q.placeholder='Ask a question and press Enter';q.setAttribute('aria-label','Your question')
+  show('Interrogate your contracts',out,q)
+  q.onkeydown=async e=>{if(e.key!='Enter'||!q.value)return;out.replaceChildren(el('p','','Searching...'))
+    const r=await post('/api/ask',{question:q.value}),left=[slip('policy','You asked',q.value),slip('tilt','ClauseGuard answers',r.answer)]
+    const right=r.exhibits.map((x,n)=>slip(n%2?'':'tilt',`Exhibit ${x.n}: ${x.contract}, page ${x.page}`,x.text))
+    const b=el('div','board pair',el('div','board',...left),el('div','board',...right));b.querySelectorAll('.board').forEach(d=>{d.style.gridTemplateColumns='1fr';d.style.position='static'})
+    out.replaceChildren(b);threads(b,right.map(x=>[left[1],x]))}
+}
+async function log(){const rows=await api('/api/audit');show('Audit trail',...rows.map(r=>el('p','',r.at.slice(0,19)+' UTC  '+r.event)))}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick={board,faceoff,ask,log}[b.dataset.v])
+$('file').onchange=async e=>{const d=new FormData();d.append('file',e.target.files[0]);msg.textContent='Auditing...'
+  await api('/api/contracts',{method:'POST',body:d});msg.textContent='';e.target.value='';board()}
+board()
+</script>

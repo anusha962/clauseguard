@@ -1,0 +1,9 @@
+Vendor Services Agreement between Acme Supplies and Example Client, dated 1 January 2027.
+
+6.2 The Client shall pay each undisputed invoice within ninety (90) days of receipt.
+
+9.1 Either party may terminate this agreement by giving thirty (30) days written notice.
+
+11. Each party shall keep the other party's information confidential.
+
+Annexure B. Termination requires sixty (60) days written notice.

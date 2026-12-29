@@ -1,0 +1,28 @@
+services:
+  app:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://cg:cg@db/cg
+      QDRANT_URL: http://qdrant:6333
+      NEO4J_URI: bolt://neo4j:7687
+    depends_on:
+      db: {condition: service_healthy}
+      neo4j: {condition: service_healthy}
+      qdrant: {condition: service_started}
+    restart: on-failure
+  db:
+    image: postgres:16
+    environment: {POSTGRES_USER: cg, POSTGRES_PASSWORD: cg, POSTGRES_DB: cg}
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD","pg_isready","-U","cg"], interval: 5s, retries: 20}
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    volumes: [qd:/qdrant/storage]
+  neo4j:
+    image: neo4j:5
+    environment: {NEO4J_AUTH: neo4j/local-password}
+    volumes: [neo:/data]
+    healthcheck: {test: ["CMD","cypher-shell","-u","neo4j","-p","local-password","RETURN 1"], interval: 10s, retries: 20}
+volumes: {pg: {}, qd: {}, neo: {}}
